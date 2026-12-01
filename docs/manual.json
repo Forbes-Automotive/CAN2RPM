@@ -1,0 +1,33 @@
+{
+  "product": "Can2RPM",
+  "subtitle": "Installation & Assembly Manual",
+  "firmware": "1.08",
+  "repo": "https://github.com/Forbes-Automotive/can2rpm",
+  "pdf_name": "Can2RPM-Installation-Manual",
+  "cover_image": "Images/can2rpmUI.png",
+  "vars": {
+    "repo_name": "Forbes-Automotive/can2rpm",
+    "repo_url": "https://github.com/Forbes-Automotive/can2rpm",
+    "fuse": "a 2 A fuse",
+    "power_feed": "The Can2RPM wants **ignition-switched 12 V** (term 15, live only with the ignition on), e.g. the cluster's own ignition feed.",
+    "disclaimer_extra": "**RPM readings.** The tacho shows the engine speed the ECU sends on CAN, converted through your settings. Treat it as approximate and don't rely on it to protect the engine. Forbes Automotive accepts no responsibility for incorrect RPM readings or any RPM related incident."
+  },
+  "plugs": [
+    {
+      "id": "power",
+      "type": "xh",
+      "pins": 3,
+      "title": "Power / RPM plug (3-pin JST XH)",
+      "subtitle": "Plug face, latch ribs up. Board label: PWR, GND, COIL",
+      "labels": ["+12 V ignition", "Ground", "Coil RPM out"]
+    },
+    {
+      "id": "can",
+      "type": "xh",
+      "pins": 2,
+      "title": "CAN plug (2-pin JST XH)",
+      "subtitle": "Plug face, latch ribs up. Board label: CANL, CANH",
+      "labels": ["CAN Low", "CAN High"]
+    }
+  ]
+}

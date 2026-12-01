@@ -13,6 +13,8 @@ Built around the ESP32 DevKit V1, it captures VAG/ME7.x CAN messages and transla
 
 ---
 
+**Installation & Assembly Manual:** [read it on GitHub](docs/INSTALLATION.md) or [download the print-ready PDF](docs/Can2RPM-Installation-Manual.pdf): plugs and pins, wiring, fitting and first setup, step by step.
+
 ## What it does
 
 - Reads **engine RPM** from the chassis CAN bus (500 kbit/s TWAI)
