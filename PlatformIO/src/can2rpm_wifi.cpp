@@ -118,7 +118,7 @@ void connectWifi() {
     ota_config_t ocfg = otaDefaultConfig();
     ocfg.fwVersion  = FW_VERSION;
     ocfg.product    = "Can2RPM";
-    ocfg.githubRepo = "adamforbes92/CAN2RPM"; // Releases/ + releases.json for "Check for updates"
+    ocfg.githubRepo = "Forbes-Automotive/CAN2RPM"; // Releases/ + releases.json for "Check for updates"
     otaManagerInit(&ocfg);
 
     wifiManagerInit(&wcfg);
