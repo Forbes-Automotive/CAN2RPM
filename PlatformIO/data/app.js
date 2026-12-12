@@ -222,7 +222,19 @@ async function fetchStatus() {
 
         // Header status badge
         const badge = document.getElementById('canStatus');
-        badge.textContent = canOk ? 'CAN: Healthy' : 'CAN: Unhealthy';
+        // Say WHY it is unhealthy: controller bus-off vs. no frames arriving.
+        let canWhy = 'Unhealthy';
+        if (!canOk && data.canState) {
+            if (data.canState === 'bus-off' || data.canState === 'recovering') canWhy = 'Bus-off (recovering)';
+            else if (data.canState !== 'running') canWhy = 'Controller ' + data.canState;
+            else canWhy = (data.canFrames > 0) ? 'Frames lost' : 'No frames';
+        }
+        badge.textContent = canOk ? 'CAN: Healthy' : 'CAN: ' + canWhy;
+        badge.title = data.canState === undefined ? '' :
+            'state ' + data.canState + ', frames ' + data.canFrames +
+            ', last frame ' + data.canAgeMs + ' ms ago, RPM frame ' + data.rpmAgeMs + ' ms ago' +
+            ', TEC ' + data.canTxErr + ', REC ' + data.canRxErr +
+            ', missed ' + data.canRxMissed + ', bus-off x' + data.canBusOff;
         badge.className   = 'status-badge ' + (canOk ? 'connected' : 'error');
 
         // Dashboard system status

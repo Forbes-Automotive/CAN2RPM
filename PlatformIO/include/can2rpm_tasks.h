@@ -1,9 +1,9 @@
 #pragma once
 
-// Starts all background RTOS tasks.
-// Call once from setup() after all peripherals are initialised.
-void startTasks();
+// CAN receive, CAN health and RPM output tasks.
+// Call from setup() once CAN and the output timer are initialised.
+void startCoreTasks();
 
-// Temporarily pause/resume output update tasks during manual sweeps.
-void suspendOutputTasks();
-void resumeOutputTasks();
+// Settings persistence and WiFi housekeeping tasks.
+// Call from setup() after WiFi / the web UI are up.
+void startServiceTasks();

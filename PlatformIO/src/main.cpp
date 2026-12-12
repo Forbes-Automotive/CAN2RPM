@@ -16,8 +16,13 @@ void setup() {
     basicInit(); // Serial, pins, CAN, timer
     setupTimer(); // hardware timer (GPTimer) driving the RPM square-wave output
 
+    // CAN receive, CAN health and the RPM output run from here on, so the
+    // gauge follows the engine (and the UI reports real CAN health) from
+    // the first second, whatever WiFi is doing.
+    startCoreTasks();
+
     if (hasNeedleSweep) {
-        needleSweep(); // perform initial needle sweep if enabled (before WiFi so it doesn't block UI)
+        requestNeedleSweep(); // runs inside the RPM task; does not block boot
     }
 
     connectWifi();
@@ -30,14 +35,14 @@ void setup() {
     pcfg.verbose = serialDebugWifi;
     powerInit(&pcfg);
 
-    startTasks();   // start all background RTOS tasks
+    startServiceTasks();   // settings persistence + WiFi housekeeping
 }
 
 void loop() {
     // Needle sweep requested from API
     if (tempNeedleSweep) {
-        needleSweep(); 
         tempNeedleSweep = false;
+        requestNeedleSweep();
     }
     wifiManagerTick(); // Home WiFi (bridge mode): connection tracking + retry back-off
     vTaskDelay(pdMS_TO_TICKS(100));

@@ -40,6 +40,8 @@ void readEEP() {
         if (aftermarketByteLow > 7)  aftermarketByteLow = 2;
         if (aftermarketByteHigh > 7) aftermarketByteHigh = 3;
         if (ecuMode > 1) ecuMode = 0;
+        if (sweepSpeed < 1)   sweepSpeed = 1;    // UI range 1..100 ms per step
+        if (sweepSpeed > 100) sweepSpeed = 100;
         if (aftermarketMultiplierFx < -1000000) aftermarketMultiplierFx = -1000000;
         if (aftermarketMultiplierFx > 1000000)  aftermarketMultiplierFx = 1000000;
         if (aftermarketAddition < -1000)   aftermarketAddition = -1000;

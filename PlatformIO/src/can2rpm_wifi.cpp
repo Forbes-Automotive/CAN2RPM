@@ -49,7 +49,7 @@ void generalCallback(const String& key, const String& value) {
 #endif
 
     if (key == "hasNeedleSweep")      hasNeedleSweep  = (value == "true" || value == "1");
-    if (key == "sweepSpeed")          sweepSpeed      = (uint8_t)value.toInt();
+    if (key == "sweepSpeed")          sweepSpeed      = (uint8_t)constrain(value.toInt(), 1, 100);
     if (key == "clusterRPMLimit")     clusterRPMLimit = (uint16_t)value.toInt();
     if (key == "maxRPM")              maxRPM          = (uint16_t)value.toInt();
     if (key == "tempDiagTest")        tempDiagTest    = (value == "true" || value == "1");
@@ -174,12 +174,24 @@ void setupUI() {
         doc["tempRPM"]      = tempRPM;
         doc["ecuMode"]      = ecuMode;
 
-        // Compute current output Hz (same logic as main loop)
-        long srcRPM  = tempDiagTest ? (long)tempRPM : (long)rpm;
-        long outHz   = (clusterRPMLimit > 0)
-                         ? map(srcRPM, 0, clusterRPMLimit, 0, maxRPM)
-                         : 0;
-        doc["outputHz"] = (uint16_t)constrain(outHz, 0, (long)maxRPM);
+        // The rate actually on the coil output (includes a running sweep),
+        // not a recomputation that can disagree with what the gauge sees.
+        doc["outputHz"]     = (uint16_t)constrain((long)frequencyRPM, 0L, 1000L);
+        doc["sweepActive"]  = (bool)needleSweepInProgress;
+
+        // CAN diagnostics: why "Unhealthy", if it is.
+        const uint32_t now = millis();
+        uint32_t txErr, rxErr, rxMissed, busErr;
+        canGetCounters(txErr, rxErr, rxMissed, busErr);
+        doc["canState"]     = canStateName();
+        doc["canFrames"]    = (uint32_t)canFrameCount;
+        doc["canAgeMs"]     = ageMs(now, lastCAN);
+        doc["rpmAgeMs"]     = ageMs(now, lastRpmFrame);
+        doc["canTxErr"]     = txErr;
+        doc["canRxErr"]     = rxErr;
+        doc["canRxMissed"]  = rxMissed;
+        doc["canBusErr"]    = busErr;
+        doc["canBusOff"]    = (uint32_t)canBusOffCount;
         sendJson(req, 200, doc);
     });
 

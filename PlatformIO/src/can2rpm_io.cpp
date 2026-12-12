@@ -1,5 +1,4 @@
 #include "can2rpm_defs.h"
-#include "can2rpm_tasks.h"
 #include "hal/gpio_ll.h"
 
 // ─────────────────────────────────────────────────────────────────
@@ -114,51 +113,75 @@ void setupPins() {
     pinMode(pinCoil,    OUTPUT);
 }
 
-void needleSweep() {
-    if (needleSweepInProgress) {
-        return; // prevent overlapping sweeps if triggered multiple times in quick succession
+// ─────────────────────────────────────────────────────────────────
+// Needle sweep
+//
+// The sweep used to be a blocking loop that suspended the RPM output task
+// and wrote the output itself. That gave the output two owners: the task
+// could be suspended halfway through setFrequencyRPM() and, on resume,
+// finish applying a stale rate while the "last rate" cache said 0, so with
+// the engine off (CAN commanding a constant 0 Hz) the needle stayed parked
+// at a random RPM until the next change. At boot it also ran before the CAN
+// receive / health tasks were started, so for the whole sweep the UI read
+// "CAN: Unhealthy" and the needle could not follow the engine.
+//
+// Now the sweep is just a time-based profile that the RPM task (the only
+// writer of the output) follows. It never blocks anything, and it is cut
+// short as soon as the engine is actually turning.
+// ─────────────────────────────────────────────────────────────────
+static volatile bool sweepRequested = false;
+static uint32_t      sweepStartMs   = 0;
+
+void requestNeedleSweep() {
+    sweepRequested = true;
+}
+
+// Returns true while the sweep owns the output; freqOut is the rate to apply.
+bool needleSweepStep(uint32_t nowMs, long& freqOut) {
+    if (sweepRequested) {
+        sweepRequested        = false;
+        sweepStartMs          = nowMs;
+        needleSweepInProgress = true;
+        DEBUG_PRINTLN("Needle sweep: starting...");
     }
-    needleSweepInProgress = true;
-
-    DEBUG_PRINTLN("Needle sweep: starting...");
-
-    // Suspend periodic output writes so sweep owns the output path.
-    suspendOutputTasks();
-
-    const uint16_t effectiveSweepSpeed = sweepSpeed > 0 ? sweepSpeed : 1;
-    const uint16_t settleDelayMs = effectiveSweepSpeed * 5;
-
-    long currentRPM = 0;
-
-    frequencyRPM = 0;
-    setFrequencyRPM(0);
-    delay(settleDelayMs);
-    delay(effectiveSweepSpeed);
-
-    while (currentRPM < (long)maxRPM) {
-        currentRPM++;
-        frequencyRPM = currentRPM;
-        setFrequencyRPM(currentRPM);
-        delay(effectiveSweepSpeed);
-    }
-
-    delay((int)effectiveSweepSpeed * 50);   // pause at top of sweep
-
-    while (currentRPM > 0) {
-        currentRPM--;
-        frequencyRPM = currentRPM;
-        setFrequencyRPM(currentRPM);
-        delay(effectiveSweepSpeed);
+    if (!needleSweepInProgress) {
+        return false;
     }
 
-    frequencyRPM = 0;
-    setFrequencyRPM(0);
-    delay(effectiveSweepSpeed);
+    // Same shape and speed as before: sweepSpeed ms per Hz step up to maxRPM,
+    // a short settle at 0, a pause at the top, then back down.
+    const uint32_t stepMs   = sweepSpeed > 0 ? sweepSpeed : 1;
+    const uint32_t top      = maxRPM > 0 ? maxRPM : 1;
+    const uint32_t settleMs = stepMs * 5;
+    const uint32_t rampMs   = stepMs * top;
+    const uint32_t holdMs   = stepMs * 50;
 
-    resumeOutputTasks();
-    needleSweepInProgress = false;
+    const uint32_t t = nowMs - sweepStartMs;
+    long f;
+    if (t < settleMs) {
+        f = 0;
+    } else if (t < settleMs + rampMs) {
+        f = (long)(((uint64_t)(t - settleMs) * top) / rampMs);
+    } else if (t < settleMs + rampMs + holdMs) {
+        f = (long)top;
+    } else if (t < settleMs + 2 * rampMs + holdMs) {
+        const uint32_t down = t - settleMs - rampMs - holdMs;
+        f = (long)top - (long)(((uint64_t)down * top) / rampMs);
+    } else {
+        needleSweepInProgress = false;
+        DEBUG_PRINTLN("Needle sweep: complete");
+        return false;
+    }
 
-    DEBUG_PRINTLN("Needle sweep: complete");
+    // Engine started mid-sweep: hand the needle straight back to real RPM.
+    if (t >= settleMs && canHealthy && rpmTruth && vehicleRPM > 300 && !tempDiagTest) {
+        needleSweepInProgress = false;
+        DEBUG_PRINTLN("Needle sweep: aborted, engine running");
+        return false;
+    }
+
+    freqOut = f < 0 ? 0 : f;
+    return true;
 }
 
 void checkError() {

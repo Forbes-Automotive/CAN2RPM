@@ -30,6 +30,18 @@ V1.07 - OTA overhaul (shared ota_manager / wifi_manager v2 + data/ota.js, ported
         tach rates trips the 300 ms interrupt watchdog and reboots the board.
         LEDC also pinned the timer to the APB clock, so nothing under ~76 Hz
         was reachable at 10-bit.
+Unreleased (fixes for 'CAN unhealthy', stuck needle / odd RPM, hanging sweep;
+        made against the V1.07 tree in this repo - port into the V1.09 source):
+        needle sweep is now a time-based profile run by the RPM task, which is
+        the only writer of the output (no more vTaskSuspend of the RPM task, so
+        the output can no longer be left on a stale rate); CAN RX / health / RPM
+        tasks start before WiFi and before the sweep; sweep aborts once the
+        engine turns; TWAI bus-off is recovered and a failed install/start is
+        retried; RX queue 5 -> 32 and a blocking RX task at higher priority;
+        RPM forced to 0 when its own frame stops (not only when the bus dies);
+        wrap-safe frame-age checks (no false 'unhealthy' blips); /api/status
+        reports the real output Hz, sweep state and CAN state/error counters,
+        and the UI badge says why CAN is unhealthy.
 
 Forbes-Automotive, 2025
 */

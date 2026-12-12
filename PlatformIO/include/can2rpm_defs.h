@@ -72,32 +72,47 @@ extern volatile uint16_t vehicleRPM;
 extern volatile uint32_t lastCAN;
 extern volatile bool     rpmTruth;
 extern volatile bool     canHealthy;
+extern volatile uint32_t lastRpmFrame;    // millis() of the last RPM frame (Motor1 / aftermarket ID)
+extern volatile uint32_t canFrameCount;   // frames received since boot
+extern volatile uint32_t canBusOffCount;  // bus-off events recovered since boot
 
 extern bool     hasError;
 extern bool     triggerLED;
 extern bool     tempNeedleSweep;
-extern bool     needleSweepInProgress;
+extern volatile bool needleSweepInProgress;
 extern bool     tempDiagTest;
 extern uint32_t lastMillis;
 
-extern long        frequencyRPM;
+extern volatile long frequencyRPM;
 
 extern TaskHandle_t updateRPMHandle;
 extern Preferences    pref;
 extern AsyncWebServer server;
+
+// Age in ms of a millis() timestamp, safe when another task stamps it
+// between our millis() read and this call (would otherwise wrap to ~49 days
+// and briefly read as "CAN lost").
+static inline uint32_t ageMs(uint32_t nowMs, uint32_t stampMs) {
+    const int32_t d = (int32_t)(nowMs - stampMs);
+    return d > 0 ? (uint32_t)d : 0;
+}
 
 // io / main
 void setupTimer();
 void setFrequencyRPM(long frequencyHz);
 void basicInit();
 void setupPins();
-void needleSweep();
+void requestNeedleSweep();
+bool needleSweepStep(uint32_t nowMs, long& freqOut);
 void checkError();
 
 // can
 void canInit();
 void startCanReceiveTask();
 void onBodyRX(const twai_message_t& msg);
+void canSupervise();
+const char* canStateName();
+void canGetCounters(uint32_t& txErr, uint32_t& rxErr, uint32_t& rxMissed, uint32_t& busErr);
 
 // eep
 void readEEP();

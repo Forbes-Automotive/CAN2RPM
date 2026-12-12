@@ -23,15 +23,18 @@ volatile uint16_t vehicleRPM = 0;   // current engine RPM from CAN
 volatile uint32_t lastCAN    = 0;   // millis() timestamp of last CAN frame
 volatile bool     rpmTruth   = false; // true when decoded RPM is in accepted range
 volatile bool     canHealthy = false; // true when CAN frames are being received within timeout
+volatile uint32_t lastRpmFrame   = 0;   // millis() timestamp of last RPM frame
+volatile uint32_t canFrameCount  = 0;   // frames received since boot
+volatile uint32_t canBusOffCount = 0;   // bus-off recoveries since boot
 
 bool     hasError        = false;   // CAN timeout / error state
 bool     triggerLED      = false;   // LED blink toggle state
 bool     tempNeedleSweep = false;   // flag: trigger needle sweep from web UI
-bool     needleSweepInProgress = false; // flag: prevent overlapping sweeps
+volatile bool needleSweepInProgress = false; // true while the sweep owns the RPM output
 bool     tempDiagTest    = false;   // flag: use fixed tempRPM instead of CAN RPM
 uint32_t lastMillis      = 0;       // RPM output rate-limiter timestamp
 
-long        frequencyRPM = 0;      // current output frequency (Hz)
+volatile long frequencyRPM = 0;      // current output frequency (Hz)
 
 TaskHandle_t updateRPMHandle = NULL;
 
