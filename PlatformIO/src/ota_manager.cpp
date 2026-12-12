@@ -532,6 +532,13 @@ void otaManagerAttach(AsyncWebServer &server)
     json += "\"fsVersion\":\"" + jsonEscape(otaFsVersion()) + "\",";
     json += "\"product\":\"" + jsonEscape(otaManagerProduct()) + "\",";
     json += "\"board\":\"" + jsonEscape(board) + "\",";
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    json += "\"boardId\":\"esp32c3\",";
+    json += "\"boardName\":\"ESP32-C3 SuperMini rev3\",";
+#else
+    json += "\"boardId\":\"esp32\",";
+    json += "\"boardName\":\"ESP32 DevKit V1\",";
+#endif
     json += "\"chipModel\":\"" + jsonEscape(ESP.getChipModel()) + "\",";
     json += "\"chipRevision\":" + String(chip.revision) + ",";
     json += "\"partition\":\"" + String(running ? running->label : "?") + "\",";

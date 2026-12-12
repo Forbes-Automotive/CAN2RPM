@@ -148,6 +148,7 @@ pio run -t uploadfs
 
 ## Version history
 
+- **1.10** (ESP32 DevKit) – fixes the hanging needle sweep, the needle sticking at an odd RPM and "CAN: Unhealthy": restores the hardware-timer RPM output (the DevKit 1.08/1.09 builds had gone back to LEDC), sweep no longer blocks CAN and stops when the engine turns, automatic CAN bus-off recovery, RPM zeroed if its message stops, CAN diagnostics on the status page. C3 boards stay on 1.09.
 - **1.09** – phone touch UI: no long-press copy menu; scrolling the page never moves a slider (shared touchui.js/css)
 
 ---

@@ -30,8 +30,14 @@ V1.07 - OTA overhaul (shared ota_manager / wifi_manager v2 + data/ota.js, ported
         tach rates trips the 300 ms interrupt watchdog and reboots the board.
         LEDC also pinned the timer to the APB clock, so nothing under ~76 Hz
         was reachable at 10-bit.
-Unreleased (fixes for 'CAN unhealthy', stuck needle / odd RPM, hanging sweep;
-        made against the V1.07 tree in this repo - port into the V1.09 source):
+V1.08 / V1.09 - (built outside this repo) ESP32-C3 board, per-board OTA, phone
+        touch UI. NOTE: the DevKit (ESP32) builds of V1.08 and V1.09 went back to
+        the LEDC RPM output on IDF 5.5.x - the combination V1.07 replaced because
+        ledc_update_duty() spins with interrupts off at tach rates (hung sweep,
+        stuck needle, CAN dropouts). The C3 builds kept the GPTimer output.
+V1.10 - DevKit: GPTimer RPM output (V1.07 tree) + V1.09 web UI (touch UI, per-board
+        OTA page) and these fixes for 'CAN unhealthy', stuck needle / odd RPM and
+        the hanging sweep:
         needle sweep is now a time-based profile run by the RPM task, which is
         the only writer of the output (no more vTaskSuspend of the RPM task, so
         the output can no longer be left on a stale rate); CAN RX / health / RPM
@@ -47,4 +53,4 @@ Forbes-Automotive, 2025
 */
 #pragma once
 
-#define FW_VERSION "1.07"
+#define FW_VERSION "1.10"

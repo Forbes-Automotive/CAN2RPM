@@ -1,11 +1,42 @@
 {
   "product": "can2rpm",
-  "latest": "1.09",
+  "latest": "1.10",
   "latestByBoard": {
-    "esp32": "1.09",
+    "esp32": "1.10",
     "esp32c3": "1.09"
   },
   "releases": [
+    {
+      "version": "1.10",
+      "channel": "stable",
+      "date": "2026-12-12",
+      "ota": true,
+      "notes": "ESP32 DevKit: fixes the needle sweep hanging, the needle sticking at an odd RPM and 'CAN: Unhealthy'. The DevKit builds of 1.08/1.09 had gone back to the old LEDC RPM output, which stalls the CPU at tach rates; 1.10 restores the hardware-timer output. Also: the sweep no longer blocks CAN at power-up and stops as soon as the engine turns, CAN recovers by itself after a bus-off, RPM drops to 0 if the RPM message stops, and the status page now says why CAN is unhealthy. ESP32-C3 boards stay on 1.09.",
+      "boards": {
+        "esp32": {
+          "firmware": {
+            "path": "V1.10/firmware.bin",
+            "size": 1166800,
+            "sha256": "4e8c09ece96f67ba89115a11ebf5597905e4d9d9e899ff869f0c1b217b755e37"
+          },
+          "filesystem": {
+            "path": "V1.10/littlefs.bin",
+            "size": 655360,
+            "sha256": "91e34115fe392dc1c184de0afec07020808ea05c75d6da81abbfa20b82221a15"
+          }
+        }
+      },
+      "firmware": {
+        "path": "V1.10/firmware.bin",
+        "size": 1166800,
+        "sha256": "4e8c09ece96f67ba89115a11ebf5597905e4d9d9e899ff869f0c1b217b755e37"
+      },
+      "filesystem": {
+        "path": "V1.10/littlefs.bin",
+        "size": 655360,
+        "sha256": "91e34115fe392dc1c184de0afec07020808ea05c75d6da81abbfa20b82221a15"
+      }
+    },
     {
       "version": "1.09",
       "channel": "stable",
