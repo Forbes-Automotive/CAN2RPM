@@ -240,7 +240,13 @@ static void cmdInfo() {
     bus::flushRx();
     sendRequest((uint8_t)kpSA, PGN_SOFT_ID);
     size_t n = receivePgn((uint8_t)kpSA, PGN_SOFT_ID, buf, sizeof(buf), 1500);
-    if (n) printAscii("Software ID", buf + 1, n - 1); else Serial.println("  Software ID: no response");
+    if (n) {
+        printAscii("Software ID", buf + 1, n - 1);
+        // Gen 2 convention: 1 field = running the bootloader, 2 fields = bootloader*application
+        Serial.printf("  Software ID fields: %u%s\n", buf[0],
+                      buf[0] == 2 ? "  (bootloader + application reported -> a CAN bootloader is present)" :
+                      buf[0] == 1 ? "  (one field: application only, or running in the bootloader)" : "");
+    } else Serial.println("  Software ID: no response");
     bus::flushRx();
     sendRequest((uint8_t)kpSA, PGN_ECU_ID);
     n = receivePgn((uint8_t)kpSA, PGN_ECU_ID, buf, sizeof(buf), 1500);
@@ -375,6 +381,145 @@ static void cmdDefaults() {
     kpRate = 0;
 }
 
+// ----------------------------------------------------------------------------------------------
+// J1939-73 memory access (DM14 request / DM15 response / DM16 data) - READ ONLY
+//   DM14 B1     : bytes requested, low 8 bits
+//        B2     : b8-6 length high bits, b5 pointer type (0 = direct), b4-2 command, b1 = 1
+//                 commands: 0 erase 1 read 2 write 3 status 4 op-complete 5 op-failed 6 boot 7 EDCP
+//        B3-5   : address (LSB first)   B6: pointer extension (address bits 24-31)
+//        B7-8   : key / user level (FFFFh = none)
+//   DM15 B2 b4-2: status 0 proceed 1 busy 4 op-completed 5 op-failed;  B3-5 EDC param; B7-8 seed
+//   DM16 B1     : byte count, then data (<= 7 bytes in a single frame)
+// Only command 1 (read) and 4 (operation completed) are ever sent by this tool.
+// ----------------------------------------------------------------------------------------------
+static constexpr uint8_t PF_DM14 = 0xD9, PF_DM15 = 0xD8, PF_DM16 = 0xD7;
+
+static void dm14Send(uint8_t src, uint8_t cmd, uint32_t addr, uint16_t len, uint16_t key = 0xFFFF) {
+    uint8_t d[8] = {
+        (uint8_t)len,
+        (uint8_t)(((len >> 8) & 7) << 5 | (cmd & 7) << 1 | 1),
+        (uint8_t)addr, (uint8_t)(addr >> 8), (uint8_t)(addr >> 16), (uint8_t)(addr >> 24),
+        (uint8_t)key, (uint8_t)(key >> 8) };
+    bus::send(makeId(6, PF_DM14, (uint8_t)kpSA, src), d, 8);
+}
+
+enum { MEM_OK = 0, MEM_NORESP = -1, MEM_REFUSED = -2, MEM_SECURITY = -3 };
+static uint16_t lastSeed = 0xFFFF; static int lastStatus = -1; static uint32_t lastEdc = 0;
+
+// Read up to 7 bytes. Returns byte count (>0) or a MEM_* code.
+static int dm14Read(uint8_t src, uint32_t addr, uint8_t n, uint8_t* out) {
+    bus::flushRx();
+    dm14Send(src, 1, addr, n);
+    uint32_t t0 = millis();
+    bool proceed = false;
+    twai_message_t m;
+    while (millis() - t0 < (proceed ? 500u : 250u)) {
+        if (!bus::recv(m, 10) || !m.extd || sa(m.identifier) != kpSA || ps(m.identifier) != src) continue;
+        uint8_t f = pf(m.identifier);
+        if (f == PF_DM15 && m.data_length_code >= 8) {
+            lastStatus = (m.data[1] >> 1) & 7;
+            lastEdc  = m.data[2] | (m.data[3] << 8) | ((uint32_t)m.data[4] << 16);
+            lastSeed = m.data[6] | (m.data[7] << 8);
+            if (lastStatus == 0) {
+                if (lastSeed != 0xFFFF) return MEM_SECURITY;   // device wants a key for this seed
+                proceed = true; t0 = millis(); continue;
+            }
+            if (lastStatus == 1) { delay(20); dm14Send(src, 1, addr, n); t0 = millis(); continue; }  // busy
+            if (lastStatus == 4 && proceed) continue;
+            return MEM_REFUSED;
+        }
+        if (f == PF_DM16 && m.data_length_code >= 2) {
+            uint8_t cnt = min<uint8_t>(m.data[0], m.data_length_code - 1);
+            cnt = min(cnt, n);
+            memcpy(out, m.data + 1, cnt);
+            dm14Send(src, 4, addr, n);                        // operation completed
+            return cnt;
+        }
+    }
+    return MEM_NORESP;
+}
+
+static const char* memResult(int r) {
+    switch (r) { case MEM_NORESP: return "no response"; case MEM_REFUSED: return "refused";
+                 case MEM_SECURITY: return "security (seed/key) required"; default: return "ok"; }
+}
+
+static uint8_t memSrc = TOOL_SA;   // source address that the keypad answered DM14 from
+
+static void cmdMemProbe() {
+    if (!ensureKeypad()) return;
+    Serial.println("DM14 read probe (read-only, 4 bytes at a few addresses)...");
+    static const uint32_t addrs[] = { 0x000000, 0x000100, 0x001000, 0x008000, 0xF00000, 0x08000000 };
+    for (int pass = 0; pass < 2; ++pass) {
+        uint8_t src = pass ? TOOL_SA_CFG : TOOL_SA;
+        if (pass) gen2Unlock();
+        Serial.printf(" from SA 0x%02X%s:\n", src, pass ? " (after Grayhill tool address claim)" : "");
+        bool any = false;
+        for (uint32_t a : addrs) {
+            uint8_t b[8];
+            int r = dm14Read(src, a, 4, b);
+            Serial.printf("  0x%08lX: %s", (unsigned long)a, memResult(r));
+            if (r > 0) { for (int i = 0; i < r; ++i) Serial.printf(" %02X", b[i]); any = true; memSrc = src; }
+            if (r == MEM_SECURITY) Serial.printf(" seed=0x%04X", lastSeed);
+            if (r == MEM_REFUSED)  Serial.printf(" status=%d edc=0x%06lX", lastStatus, (unsigned long)lastEdc);
+            Serial.println();
+            if (r == MEM_NORESP && a == addrs[0]) break;      // silent device - don't spam
+        }
+        if (any) { Serial.println(" -> Memory reads work. Use 'dump <start hex> <length hex>'."); return; }
+    }
+    Serial.println(" -> No usable DM14 access over CAN. Firmware has to be read through the MCU's debug\n"
+                   "    port instead (see Tools/GrayhillKeypad/FIRMWARE.md).");
+}
+
+// Dump memory as Intel HEX on the serial port (capture it with: pio device monitor | tee dump.log)
+static void cmdDump(const String& arg) {
+    if (!ensureKeypad()) return;
+    int sp = arg.indexOf(' ');
+    if (sp < 0) { Serial.println("dump <start hex> <length hex>   e.g. dump 0 10000"); return; }
+    uint32_t start = strtoul(arg.substring(0, sp).c_str(), nullptr, 16);
+    uint32_t len   = strtoul(arg.substring(sp + 1).c_str(), nullptr, 16);
+    if (memSrc == TOOL_SA_CFG) gen2Unlock();
+    Serial.printf("; dump 0x%08lX..0x%08lX from SA 0x%02X - Intel HEX follows\n",
+                  (unsigned long)start, (unsigned long)(start + len - 1), kpSA);
+    uint32_t crc = 0xFFFFFFFF, failures = 0, upper = 0xFFFFFFFF;
+    uint8_t line[16]; uint8_t ln = 0; uint32_t lineAddr = start;
+    auto flush = [&]() {
+        if (!ln) return;
+        if ((lineAddr >> 16) != upper) {
+            upper = lineAddr >> 16;
+            uint8_t s = 2 + 0 + 0 + 4 + (upper >> 8) + (upper & 0xFF);
+            Serial.printf(":02000004%04lX%02X\n", (unsigned long)upper, (uint8_t)(0x100 - s));
+        }
+        uint8_t s = ln + ((lineAddr >> 8) & 0xFF) + (lineAddr & 0xFF);
+        Serial.printf(":%02X%04lX00", ln, (unsigned long)(lineAddr & 0xFFFF));
+        for (int i = 0; i < ln; ++i) { Serial.printf("%02X", line[i]); s += line[i]; }
+        Serial.printf("%02X\n", (uint8_t)(0x100 - s));
+        lineAddr += ln; ln = 0;
+    };
+    for (uint32_t a = start; a < start + len; ) {
+        uint8_t n = (uint8_t)min<uint32_t>(7, start + len - a);
+        uint8_t b[8]; int r = -1;
+        for (int t = 0; t < 4 && r <= 0; ++t) r = dm14Read(memSrc, a, n, b);
+        if (r <= 0) {
+            flush();
+            Serial.printf("; read failed at 0x%08lX (%s) - skipping %u bytes\n", (unsigned long)a, memResult(r), n);
+            if (++failures > 32) { Serial.println("; too many failures, stopping"); break; }
+            a += n; lineAddr = a; continue;
+        }
+        for (int i = 0; i < r; ++i) {
+            if (ln == 16 || (ln && (lineAddr + ln) != a + i)) flush();
+            if (!ln) lineAddr = a + i;
+            line[ln++] = b[i];
+            crc ^= b[i]; for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320 & -(crc & 1));
+        }
+        a += r;
+        if (Serial.available()) { Serial.println("; aborted by user"); break; }
+    }
+    flush();
+    Serial.println(":00000001FF");
+    Serial.printf("; CRC32 0x%08lX, %lu read failures\n", (unsigned long)~crc, (unsigned long)failures);
+}
+
 static void cmdMonitor() {
     if (!ensureBus()) return;
     Serial.println("Monitoring - press Enter to stop.");
@@ -404,6 +549,8 @@ static void cmdHelp() {
         "  baud <kbps>     set keypad bit rate: 125 | 250 | 500 | 1000  (saves backup first)\n"
         "  revert          restore the saved original bit rate (default 250)\n"
         "  defaults        Grayhill restore-factory-defaults (Gen 2 protocol)\n"
+        "  memprobe        read-only J1939-73 DM14 test: can flash be read over CAN?\n"
+        "  dump <a> <len>  read memory over DM14 as Intel HEX (hex args), e.g. dump 0 10000\n"
         "  monitor         dump CAN frames\n"
         "  rate <kbps>     set tool bit rate manually     sa <hex>   set keypad address manually\n"
         "  status          show state and backup          forget     delete the stored backup\n");
@@ -434,6 +581,8 @@ void loop() {
     else if (cmd == "revert")   cmdRevert();
     else if (cmd == "defaults") cmdDefaults();
     else if (cmd == "monitor")  cmdMonitor();
+    else if (cmd == "memprobe") cmdMemProbe();
+    else if (cmd == "dump")     cmdDump(arg);
     else if (cmd == "status")   cmdStatus();
     else if (cmd == "rate") {
         uint16_t r = arg.toInt();

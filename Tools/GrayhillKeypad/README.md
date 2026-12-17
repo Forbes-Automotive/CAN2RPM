@@ -38,6 +38,8 @@ on the CAN2RPM board instead:
 
 ---
 
+**Patching the keypad's own firmware (read / patch / write / recover):** see [FIRMWARE.md](FIRMWARE.md).
+
 ## 1. `keypad_tool`: identify, probe and (if supported) reconfigure
 
 **Bench setup:** keypad + CAN2RPM board only. Keypad pin 1 = +12 V, 2 = GND, 3 = CAN_H, 4 = CAN_L.
@@ -57,6 +59,8 @@ pio device monitor            # 115200 baud
 | `baud 500` | Saves the original value to NVS, writes `DEVICE_BAUD=2`, reads it back, resets the keypad and confirms it is up at 500k | **Writes** (asks you to type `YES`) |
 | `revert` | Finds the keypad (any rate) and restores the saved original (default 250k) | **Writes** (asks you to type `YES`) |
 | `defaults` | Grayhill "restore factory defaults" (all parameters, 250k) | **Writes** (asks you to type `YES`) |
+| `memprobe` | Read-only J1939-73 DM14 test: can flash be read over CAN? | Read requests only |
+| `dump <start> <len>` | Read memory over DM14 as Intel HEX + CRC32 (hex args) | Read requests only |
 | `monitor`, `status`, `rate`, `sa`, `forget` | Utilities | – |
 
 Frames used (from the Grayhill Gen 2 J1939 manual, Appendix D; `{SA}` = keypad address, 80h by default):
